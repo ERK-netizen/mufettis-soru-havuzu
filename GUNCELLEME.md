@@ -24,3 +24,6 @@ Yanlış cevaplanan soruda "Konu özeti" paneli açılır; Tekrar sekmesindeki v
 - **Yeni soru eklerken:** `d` alanını mevcut kalıpla yaz (`<ÖNEK> md.<no>[/fıkra[-bent]]`, ör. `ÖEHY md.15/1-e`, `657 md.125/D-k`, `geçici md.3`, `Ek md.2`); önekler `tools/ozet_cikar.py` içindeki `PREFIXES` tablosundadır. Yeni bir mevzuat/yönetmelik konusu eklenirse `DOC_FILES` ve `PREFIXES`'e satır ekle.
 - **Yeniden üretme:** proje PDF'lerini `pdftotext X.pdf` ile metne çevir (dosya adı öneki `DOC_FILES` ile uyumlu; 657 ve Ortaöğretim Yön. proje dokümanlarından), sonra `python3 tools/ozet_cikar.py <metin_dizini>` → `python3 build.py`.
 - Çıkarılamayan dayanaklar (mülga/kaldırılmış maddeler, "künye", "tablo") için mevzuat paneli çıkmaz; rehber konularındaki gibi ilgili açıklamalar gösterilir, yoksa panel gösterilmez.
+
+## Geri bildirim: tekrar edilmesi gereken konular (13.12.2026)
+Tekrar sekmesinde ve oturum/deneme sonucunda yanlışlar ders (`k`) ve konu (madde başlığı; rehber konularında `d`) olarak listelenir. Konuya dokununca o konudaki yanlışlar yeniden sorulur.
