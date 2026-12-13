@@ -27,3 +27,9 @@ Yanlış cevaplanan soruda "Konu özeti" paneli açılır; Tekrar sekmesindeki v
 
 ## Geri bildirim: tekrar edilmesi gereken konular (13.12.2026)
 Tekrar sekmesinde ve oturum/deneme sonucunda yanlışlar ders (`k`) ve konu (madde başlığı; rehber konularında `d`) olarak listelenir. Konuya dokununca o konudaki yanlışlar yeniden sorulur.
+
+## Soru kalite elemesi (13.12.2026)
+"Konu Bazlı Soru Üretim Talimatı"na %50 ve üzeri uyumsuz 614 soru silindi (10.503 → 9.889). Silinenler geri eklenmemeli; yeni soru eklerken:
+- 5 seçenek; doğru seçenek diğerlerinden belirgin uzun olmasın; çeldiriciler "yalnızca/hiçbir" gibi sözcüklerden belli olmasın; "Hepsi/Hiçbiri" seçeneği yok.
+- Mevzuat sorusunun kökü kaynak adıyla başlasın; künye (kabul/yayım tarihi, Resmî Gazete sayısı, kısım başlığı) sorulmasın; mülga/iptal hükümden soru yazılmasın.
+- Güncel kurum adları; aynı bilgi ikinci kez sorulmasın.
