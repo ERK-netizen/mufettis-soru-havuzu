@@ -4,7 +4,7 @@ import os,re,json,datetime
 B=os.path.dirname(os.path.abspath(__file__))
 rd=lambda p:open(os.path.join(B,'src',p),encoding='utf-8').read()
 head,kap,data,app=rd('head.html'),rd('kapsam.html'),rd('data.js'),rd('app.js')
-harita=rd('harita.js')
+harita=rd('harita.js')+'\n'+rd('eski.js')
 ozet=rd('ozet.js') if os.path.exists(os.path.join(B,'src','ozet.js')) else ''
 n=len(re.findall(r'^\{b:"',data,re.M))
 stamp=datetime.datetime.now().strftime('%d.%m.%Y %H:%M')

@@ -202,6 +202,39 @@ td.num,th.num{text-align:right;white-space:nowrap}
 .srclist{margin:0;padding-left:18px;display:grid;gap:4px;font-size:.82rem;overflow-wrap:anywhere}
 .empty{color:var(--muted);text-align:center;padding:28px 8px}
 
+/* analiz */
+.stat{cursor:default}
+.tile{align-content:start}
+.tile.mark{width:100%;place-items:start;border-radius:12px;background:var(--paper);color:var(--ink)}
+.gbd .row:first-of-type{border-top:1px solid var(--line)}
+.iki{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.yorum{margin:0;padding-left:18px;display:grid;gap:6px;font-size:.92rem}
+.gfx{display:block;width:100%;height:auto}
+.gfx text{font-family:var(--f-ui);font-size:11px;fill:var(--muted)}
+.gfx .vl{font-size:12px;font-weight:600;fill:var(--ink)}
+.gfx .gr{stroke:var(--line);stroke-width:1}
+.gfx .ln{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.gfx .pt{fill:var(--accent);stroke:var(--paper);stroke-width:2}
+.gfx .hit{fill:transparent}
+.gfx g{cursor:pointer}
+.gfx g:focus-visible{outline:2px solid var(--accent);border-radius:8px}
+.gun{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:2px}
+.gun button{appearance:none;border:0;background:transparent;padding:0;font:inherit;color:var(--muted);cursor:pointer;display:grid;gap:4px;justify-items:center}
+.gun small{font-size:.7rem;font-variant-numeric:tabular-nums}
+.gun .sut{height:110px;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;border-bottom:1px solid var(--line)}
+.gun i{display:block;width:72%;max-width:22px;min-height:2px}
+.gun i:first-child{border-radius:4px 4px 0 0}
+.gun .g,.lej .g{background:var(--ok)} .gun .r,.lej .r{background:var(--bad)}
+.lej{display:flex;gap:14px;font-size:.78rem;color:var(--muted)}
+.lej span{display:inline-flex;align-items:center;gap:6px}
+.lej i{width:10px;height:10px;border-radius:3px}
+.gbd.an>summary b{color:var(--ink)}
+.gbd>summary small{display:block;font-weight:400;font-size:.76rem;color:var(--muted)}
+.wrongs.ic{padding:0 12px 12px}.lead.ic{padding:0 14px 12px}
+.wrongs .sen{color:var(--bad)}
+.row:disabled{cursor:default}.row:disabled .n::after{visibility:hidden}
+#rpTxt{width:100%;font:12px/1.4 var(--f-mono);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
+
 /* alt gezinme */
 .tabbar{background:var(--paper);border-top:1px solid var(--line)}
 .tabbar .col{display:grid;grid-template-columns:repeat(5,1fr)}

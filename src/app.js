@@ -22,33 +22,69 @@ if(!S||!S.ans){
   var old=lsGet(LS_OLD);
   if(old&&old.res){var t=now();Object.keys(old.res).forEach(function(k){var i=parseInt(k.slice(1),10)-1;var x=Q[i];if(x){var r=old.res[k]===1?1:0;S.ans[x.id]={r:r,n:1,w:r?0:1,t:t};}});}
 }
-S.mark=S.mark||{};S.exams=S.exams||[];
+S.mark=S.mark||{};S.exams=S.exams||[];S.log=S.log||{};
+var EXMAX=60;
 var SES=lsGet(LS_SES);
 if(SES&&(!SES.ids||!SES.ids.every(function(id){return BYID[id];})))SES=null;
 
 function save(){lsSet(LS_KEY,S);scheduleSync();}
 function saveSes(){lsSet(LS_SES,SES);}
 function isMarked(id){return (S.mark[id]||0)>0;}
-function record(x,ok){var a=S.ans[x.id]||{n:0,w:0};a.n++;if(!ok)a.w++;a.r=ok?1:0;a.t=now();S.ans[x.id]=a;}
+function record(x,ok){var a=S.ans[x.id]||{n:0,w:0};a.n++;if(!ok)a.w++;a.r=ok?1:0;a.t=now();S.ans[x.id]=a;var g=gunKey(a.t),l=S.log[g]=S.log[g]||[0,0];l[0]++;if(ok)l[1]++;}
+
+/* --- Geçmiş analizi: deneme ayrıntısı + günlük kayıt ---
+   Deneme kaydı: {t,n,ok,blank,dur,sec, ad, q:[[id,r,p]], k:{"b|ders":[doğru,yanlış,boş]}, g}
+   r: 1 doğru, 0 yanlış, -1 boş · p: seçilen seçeneğin dizini (bilinmiyorsa yok) · g:1 → eski kayıttan geri çıkarıldı.
+   S.log: {"YYYY-AA-GG":[cevap, doğru]} · S.log0: günlük kaydın başladığı an (öncesi son cevap tarihlerinden kurulur). */
+var ESK={};
+if(typeof ESKI!=='undefined')Object.keys(ESKI).forEach(function(k){ESKI[k].split(' ').forEach(function(i){ESK[i]=k;});});
+function dersKey(id){var x=BYID[id];return x?x.b+'|'+x.k:(ESK[id]||null);}
+function gunKey(t){var d=new Date(t);return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
+function dersTopla(q){var k={};q.forEach(function(a){var d=dersKey(a[0]);if(!d)return;var o=k[d]=k[d]||[0,0,0];o[a[1]===1?0:(a[1]===0?1:2)]++;});return k;}
+/* Eski denemelerde yalnız toplamlar saklanmıştı. Deneme bitince bütün cevaplar aynı anda kaydedildiğinden,
+   cevap zamanı deneme bitişiyle çakışan sorular o denemenindir. Sonradan yeniden çözülenler geri bulunamaz. */
+function gecmisKur(ses){
+  var ch=false;
+  S.exams.forEach(function(e){
+    if(e.q)return;
+    var q=[];
+    if(ses&&ses.kind==='exam'&&ses.done&&ses.ids&&ses.ids.length===e.n&&Math.abs((e.t-e.dur)-ses.start)<2000){
+      ses.ids.forEach(function(id){var p=ses.picks[id],x=BYID[id],a=S.ans[id];
+        if(p==null)q.push([id,-1]);else if(x)q.push([id,p===x.a?1:0,p]);else if(a)q.push([id,a.r?1:0]);});
+      e.ad=ses.title;
+    }else Object.keys(S.ans).forEach(function(id){var a=S.ans[id];if(a.t>=e.t&&a.t-e.t<1000)q.push([id,a.r?1:0]);});
+    e.q=q;e.k=dersTopla(q);e.g=1;ch=true;
+  });
+  if(!S.log0){
+    S.log=S.log||{};
+    Object.keys(S.ans).forEach(function(id){var a=S.ans[id];if(!a.t)return;var g=gunKey(a.t),o=S.log[g]=S.log[g]||[0,0];o[0]++;if(a.r)o[1]++;});
+    S.log0=now();ch=true;
+  }
+  return ch;
+}
+if(gecmisKur(lsGet(LS_SES)))lsSet(LS_KEY,S);
 
 /* --- hesap eşitleme (db) --- */
 var syncEl=document.getElementById("sync"), DB=null, REF=null, syncTimer=null, writing=false, dirty=false;
 function syncState(cls,txt){syncEl.className="sync "+cls;syncEl.textContent=txt;}
 function merge(R){
   if(!R)return false;var ch=false;
-  if((R.resetAt||0)>(S.resetAt||0)){S.resetAt=R.resetAt;Object.keys(S.ans).forEach(function(id){if((S.ans[id].t||0)<R.resetAt)delete S.ans[id];});S.exams=S.exams.filter(function(e){return e.t>R.resetAt;});ch=true;}
+  if((R.resetAt||0)>(S.resetAt||0)){S.resetAt=R.resetAt;Object.keys(S.ans).forEach(function(id){if((S.ans[id].t||0)<R.resetAt)delete S.ans[id];});S.exams=S.exams.filter(function(e){return e.t>R.resetAt;});Object.keys(S.log).forEach(function(g){if(g<gunKey(R.resetAt))delete S.log[g];});ch=true;}
   var cut=S.resetAt||0;
   Object.keys(R.ans||{}).forEach(function(id){var a=R.ans[id],b=S.ans[id];if(BYID[id]&&(a.t||0)>cut&&(!b||(a.t||0)>(b.t||0))){S.ans[id]=a;ch=true;}});
   Object.keys(R.mark||{}).forEach(function(id){var a=R.mark[id],b=S.mark[id]||0;if(Math.abs(a)>Math.abs(b)){S.mark[id]=a;ch=true;}});
+  Object.keys(R.log||{}).forEach(function(g){var a=R.log[g],b=S.log[g];if((!cut||g>=gunKey(cut))&&(!b||a[0]>b[0])){S.log[g]=a.slice();ch=true;}});
+  if(R.log0&&R.log0<(S.log0||Infinity))S.log0=R.log0;
   var seen={};S.exams.forEach(function(e){seen[e.t]=1;});
   (R.exams||[]).forEach(function(e){if(!seen[e.t]&&e.t>cut){S.exams.push(e);ch=true;}});
-  S.exams.sort(function(p,q){return q.t-p.t;});S.exams=S.exams.slice(0,30);
+  S.exams.sort(function(p,q){return q.t-p.t;});S.exams=S.exams.slice(0,EXMAX);
+  if(gecmisKur())ch=true;
   return ch;
 }
 function scheduleSync(){if(!REF)return;dirty=true;clearTimeout(syncTimer);syncTimer=setTimeout(pushSync,1200);}
 function pushSync(){
   if(!REF||writing||!dirty)return;writing=true;dirty=false;syncState("busy","Eşitleniyor");
-  REF.set({ans:S.ans,mark:S.mark,exams:S.exams,resetAt:S.resetAt||0,u:now()}).then(function(){writing=false;syncState("on","Hesapta kayıtlı");if(dirty)pushSync();},
+  REF.set({ans:S.ans,mark:S.mark,exams:S.exams,log:S.log,log0:S.log0||0,resetAt:S.resetAt||0,u:now()}).then(function(){writing=false;syncState("on","Hesapta kayıtlı");if(dirty)pushSync();},
     function(e){writing=false;syncState("err","Bu cihazda");if(e&&e.code==="unavailable"){dirty=true;setTimeout(pushSync,3000+Math.random()*2000);}});
 }
 (async function(){
@@ -63,7 +99,7 @@ function pushSync(){
     var remote=snap.exists?snap.data():null;
     var changed=merge(remote);
     lsSet(LS_KEY,S);
-    var needPush=!remote||JSON.stringify([remote.ans,remote.mark,(remote.exams||[]).length,remote.resetAt||0])!==JSON.stringify([S.ans,S.mark,S.exams.length,S.resetAt||0]);
+    var needPush=!remote||JSON.stringify([remote.ans,remote.mark,(remote.exams||[]).length,remote.log||{},remote.resetAt||0])!==JSON.stringify([S.ans,S.mark,S.exams.length,S.log,S.resetAt||0]);
     if(needPush){dirty=true;pushSync();}else syncState("on","Hesapta kayıtlı");
     if(changed)refresh();
     REF.onSnapshot(function(sn){if(sn.metadata&&sn.metadata.hasPendingWrites)return;if(sn.exists&&merge(sn.data())){lsSet(LS_KEY,S);refresh();}},function(){syncState("err","Bu cihazda");});
@@ -268,6 +304,7 @@ var tabs=[].slice.call(document.querySelectorAll(".tabbar button"));
 tabs.forEach(function(b){b.onclick=function(){go(b.getAttribute("data-tab"),"home");};});
 backBtn.onclick=function(){
   if(route.screen==="ozet"&&ui.ozetFrom==="result"&&ui.result){route.screen="result";refresh();view.scrollTop=0;return;}
+  if(route.screen==="deneme"&&ui.dnFrom==="analiz"){route.screen="analiz";refresh();view.scrollTop=ui.anY||0;return;}
   if(route.screen==="play"&&SES&&SES.kind==="exam"&&!SES.done){go("exam","home");return;}
   go(route.tab,"home");
 };
@@ -281,6 +318,8 @@ function refresh(){
   else if(route.screen==="result")h=renderResult();
   else if(route.screen==="ozet")h=renderOzet();
   else if(route.screen==="harita")h=renderHarita();
+  else if(route.screen==="analiz")h=renderAnaliz();
+  else if(route.screen==="deneme")h=renderDeneme();
   else if(route.tab==="study")h=renderStudy();
   else if(route.tab==="exam")h=renderExam();
   else if(route.tab==="review")h=renderReview();
@@ -405,15 +444,16 @@ function answer(oi){
 function move(d){if(!SES)return;var n=SES.i+d;if(n<0||n>=SES.ids.length)return;SES.i=n;saveSes();refresh();view.scrollTop=0;}
 function finish(){
   if(!SES)return;
-  var exam=SES.kind==="exam",res={kind:SES.kind,title:SES.title,t:now(),dur:now()-SES.start,n:SES.ids.length,ok:0,blank:0,sec:{},wrong:[]};
+  var exam=SES.kind==="exam",res={kind:SES.kind,title:SES.title,t:now(),dur:now()-SES.start,n:SES.ids.length,ok:0,blank:0,sec:{},wrong:[]},det=[];
   SES.ids.forEach(function(id){
     var x=BYID[id],p=SES.picks[id];
     if(!res.sec[x.b])res.sec[x.b]=[0,0];res.sec[x.b][1]++;
-    if(p==null){res.blank++;return;}
+    if(p==null){res.blank++;det.push([id,-1]);return;}
     var ok=p===x.a;if(ok){res.ok++;res.sec[x.b][0]++;}else res.wrong.push(id);
+    det.push([id,ok?1:0,p]);
     if(exam)record(x,ok);
   });
-  if(exam){S.exams.unshift({t:res.t,n:res.n,ok:res.ok,blank:res.blank,dur:res.dur,sec:res.sec});S.exams=S.exams.slice(0,30);}
+  if(exam){S.exams.unshift({t:res.t,n:res.n,ok:res.ok,blank:res.blank,dur:res.dur,sec:res.sec,ad:res.title,q:det,k:dersTopla(det)});S.exams=S.exams.slice(0,EXMAX);}
   save();SES.done=true;saveSes();ui.result=res;route.screen="result";refresh();view.scrollTop=0;
 }
 function renderResult(){
@@ -421,7 +461,7 @@ function renderResult(){
   ttl.textContent=r.kind==="exam"?"Deneme sonucu":"Oturum sonucu";
   var net=r.ok-(r.n-r.ok-r.blank)/4;
   var h="<div class=\"card\"><h3>"+esc(r.title)+"</h3><div class=\"score\">"+r.ok+"<small> / "+r.n+" doğru · %"+pct(r.ok,r.n)+"</small></div>"
-    +"<p class=\"lead\">"+(r.n-r.ok-r.blank)+" yanlış, "+r.blank+" boş · süre "+fmtDur(r.dur)+(r.kind==="exam"?" · net (4 yanlış 1 doğruyu götürür varsayımıyla) "+net.toFixed(2):"")+"</p></div>";
+    +"<p class=\"lead\">"+(r.n-r.ok-r.blank)+" yanlış, "+r.blank+" boş · süre "+fmtDur(r.dur)+(r.kind==="exam"?" · net (4 yanlış 1 doğruyu götürür varsayımıyla) "+f2(net):"")+"</p></div>";
   h+="<div class=\"card tbl\"><table><thead><tr><th>Bölüm</th><th class=\"num\">Doğru</th><th class=\"num\">%</th></tr></thead><tbody>";
   SECS.forEach(function(b){var s=r.sec[b];if(s)h+="<tr><td>"+esc(BOL[b])+"</td><td class=\"num\">"+s[0]+" / "+s[1]+"</td><td class=\"num\">"+pct(s[0],s[1])+"</td></tr>";});
   h+="</tbody></table></div>";
@@ -433,6 +473,7 @@ function renderResult(){
     h+="</ul><button class=\"btn primary block\" data-act=\"redoWrong\">Bu yanlışları tekrar çöz</button>"
       +(ng?"<button class=\"btn block\" data-act=\"ozetResult\">Yanlışların konu özeti ("+ng+")</button>":"")+"</div>";
   }
+  if(r.kind==="exam")h+="<button class=\"btn block\" data-act=\"anDeneme\">Bütün denemelerin analizi</button>";
   h+="<button class=\"btn block\" data-act=\"home\">Tamam</button>";
   return h;
 }
@@ -480,11 +521,179 @@ function renderExam(){
     +"<div class=\"seg\" role=\"group\" aria-label=\"Soru sayısı\">"+[20,40,80,100].map(function(n){return "<button data-examn=\""+n+"\" aria-pressed=\""+(ui.examN===n)+"\">"+n+" soru</button>";}).join("")+"</div>"
     +"<button class=\"btn primary block\" data-act=\"startExam\">Denemeyi başlat</button></div>";
   if(S.exams.length){
-    h+="<div class=\"group\"><h3>Önceki denemeler</h3><div class=\"card tbl\"><table><thead><tr><th>Tarih</th><th class=\"num\">Doğru</th><th class=\"num\">%</th><th class=\"num\">Süre</th></tr></thead><tbody>";
-    S.exams.slice(0,12).forEach(function(e){h+="<tr><td>"+fmtDate(e.t)+"</td><td class=\"num\">"+e.ok+" / "+e.n+"</td><td class=\"num\">"+pct(e.ok,e.n)+"</td><td class=\"num\">"+Math.round(e.dur/60000)+" dk</td></tr>";});
-    h+="</tbody></table></div></div>";
+    h+='<div class="group"><h3>Önceki denemeler</h3><button class="btn block" data-act="anDeneme">Deneme analizi</button>'+denemeSatir(S.exams.slice(0,12))+'</div>';
   }
   return h;
+}
+
+/* --- Analiz ekranları (İlerleme › Deneme analizi / Soru analizi) --- */
+function f1(x){return x.toFixed(1).replace('.',',');}
+function f2(x){return x.toFixed(2).replace('.',',').replace(/,?0+$/,'');}
+function isr(x){return (x>0?'+':(x<0?'−':''))+f1(Math.abs(x));}
+function yanlisSay(e){return e.n-e.ok-e.blank;}
+function net(e){return e.ok-yanlisSay(e)/4;}
+function net100(l){var n=0,t=0;l.forEach(function(e){t+=net(e);n+=e.n;});return n?t/n*100:0;}
+function denemeAd(e){return e.ad||(e.n+' soruluk deneme');}
+function dersAd(k){return k.slice(2);}
+function meter3(o){var n=o[0]+o[1]+o[2];return '<span class="meter"><i class="g" style="width:'+(o[0]/n*100)+'%"></i><i class="r" style="width:'+(o[1]/n*100)+'%"></i></span>';}
+function karo(b,l,s){return '<div class="tile stat"><span class="big">'+b+'</span><span class="lab">'+l+'</span><span class="sub">'+s+'</span></div>';}
+function bolumTopla(l){var o={};l.forEach(function(e){SECS.forEach(function(b){var s=e.sec&&e.sec[b];if(s){o[b]=o[b]||[0,0];o[b][0]+=s[0];o[b][1]+=s[1];}});});return o;}
+function dersBirlestir(l){var o={};l.forEach(function(e){Object.keys(e.k||{}).forEach(function(k){var a=e.k[k],c=o[k]=o[k]||[0,0,0];for(var i=0;i<3;i++)c[i]+=a[i];});});return o;}
+function kayipSirala(o){return Object.keys(o).map(function(k){var a=o[k];return {k:k,a:a,n:a[0]+a[1]+a[2],kayip:a[1]+a[2]};}).sort(function(p,q){return q.kayip-p.kayip||q.kayip/q.n-p.kayip/p.n;});}
+function denemeYanlis(l){var s={},o=[];l.forEach(function(e){(e.q||[]).forEach(function(a){if(a[1]===0&&!s[a[0]]&&BYID[a[0]]){s[a[0]]=1;o.push(BYID[a[0]]);}});});return o;}
+/* geri çıkarılan denemelerde konusu bilinmeyen soru sayıları */
+function eksikSay(e){var c=[0,0,0];(e.q||[]).forEach(function(a){if(dersKey(a[0]))c[a[1]===1?0:(a[1]===0?1:2)]++;});return {d:Math.max(0,e.ok-c[0]),y:Math.max(0,yanlisSay(e)-c[1]),b:Math.max(0,e.blank-c[2])};}
+function eksikNot(l){
+  var d=0,y=0,b=0,n=0;l.forEach(function(e){var x=eksikSay(e);d+=x.d;y+=x.y;b+=x.b;n+=e.n;});
+  if(!(d+y+b))return '';
+  return '<p class="lead">'+n+' sorunun '+(d+y+b)+' tanesinin dersi bilinmiyor ('+d+' doğru, '+y+' yanlış, '+b+' boş): bu denemeler ayrıntı saklanmadan önce çözüldü; sonradan yeniden cevaplanan ve boş bırakılan sorular geri bulunamadı. Bölüm sonuçları ve net tamdır.</p>';
+}
+function dersListe(l,max){
+  var s=kayipSirala(dersBirlestir(l)).filter(function(o){return o.kayip;}),h='';
+  if(!s.length)return '';
+  AD=[];
+  s.slice(0,max||99).forEach(function(o){
+    var ids=denemeYanlis(l).filter(function(x){return x.b+'|'+x.k===o.k;});
+    h+='<button class="row" data-ad="'+AD.length+'"'+(ids.length?'':' disabled')+'><span class="t">'+esc(dersAd(o.k))+'</span><span class="n">%'+pct(o.a[0],o.n)+'</span>'+meter3(o.a)+'<span class="s">'+o.a[0]+' doğru, '+o.a[1]+' yanlış'+(o.a[2]?', '+o.a[2]+' boş':'')+' · '+o.n+' soru</span></button>';
+    AD.push({ad:dersAd(o.k),l:ids});
+  });
+  return '<div class="list">'+h+'</div>'+(max&&s.length>max?'<button class="btn block" data-act="adHepsi">Bütün dersleri göster ('+s.length+')</button>':'');
+}
+var AD=[];
+function netGrafik(l){
+  var s=l.slice(0,12).reverse();if(s.length<2)return '';
+  var W=Math.max(280,Math.min(view.clientWidth||360,760)-66),H=170,L=28,R=34,T=16,B=24,
+    v=s.map(function(e){return net100([e]);}),lo=Math.min(0,Math.floor(Math.min.apply(null,v)/25)*25),
+    X=function(i){return L+(W-L-R)*i/(s.length-1);},Y=function(y){return T+(H-T-B)*(100-y)/(100-lo);},h='';
+  for(var g=lo;g<=100;g+=25)h+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(g)+'" y2="'+Y(g)+'" class="gr"/><text x="'+(L-6)+'" y="'+(Y(g)+3.5)+'" text-anchor="end">'+g+'</text>';
+  h+='<polyline class="ln" points="'+v.map(function(y,i){return X(i).toFixed(1)+','+Y(y).toFixed(1);}).join(' ')+'"/>';
+  s.forEach(function(e,i){h+='<g data-deneme="'+e.t+'" role="button" tabindex="0" aria-label="'+esc(fmtDate(e.t))+', 100 üzerinden net '+f1(v[i])+'"><circle class="hit" cx="'+X(i)+'" cy="'+Y(v[i])+'" r="15"/><circle class="pt" cx="'+X(i)+'" cy="'+Y(v[i])+'" r="4.5"/><title>'+esc(denemeAd(e)+' · '+fmtDate(e.t))+' · net '+f1(v[i])+'</title></g>';});
+  h+='<text class="vl" x="'+(X(s.length-1)+8)+'" y="'+(Y(v[v.length-1])+4)+'">'+f1(v[v.length-1])+'</text>';
+  var kd=function(t){return new Date(t).toLocaleDateString('tr-TR',{day:'numeric',month:'short'});};
+  h+='<text x="'+L+'" y="'+(H-6)+'">'+kd(s[0].t)+'</text><text x="'+(W-R)+'" y="'+(H-6)+'" text-anchor="end">'+kd(s[s.length-1].t)+'</text>';
+  return '<div class="card"><h3>Net gidişi (100 soru üzerinden)</h3><svg class="gfx" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Denemelerin 100 soru üzerinden neti">'+h+'</svg><p class="lead">'+(l.length>12?'Son 12 deneme. ':'')+'Noktaya dokununca o deneme açılır.</p></div>';
+}
+function denemeYorum(l){
+  var o=[],a,b;
+  if(l.length>=6){a=net100(l.slice(0,3));b=net100(l.slice(3));o.push('Son 3 denemede net '+f1(a)+', öncekilerde '+f1(b)+' (100 soru üzerinden '+isr(a-b)+').');}
+  else if(l.length>1){a=net100([l[0]]);b=net100(l.slice(1));o.push('Son denemede net '+f1(a)+', öncekilerin ortalaması '+f1(b)+' (100 soru üzerinden '+isr(a-b)+').');}
+  var s=bolumTopla(l),z=SECS.filter(function(x){return s[x]&&s[x][1]>=5;}).sort(function(p,q){return s[p][0]/s[p][1]-s[q][0]/s[q][1];});
+  if(z.length>1){var w=z[0],g=z[z.length-1];if(pct(s[w][0],s[w][1])!==pct(s[g][0],s[g][1]))o.push('En zayıf bölüm '+BOL[w]+' (%'+pct(s[w][0],s[w][1])+'), en güçlü bölüm '+BOL[g]+' (%'+pct(s[g][0],s[g][1])+').');}
+  var k=kayipSirala(dersBirlestir(l)).filter(function(x){return x.kayip;}),t=k.reduce(function(n,x){return n+x.kayip;},0);
+  if(k.length>2)o.push('Dersi bilinen '+t+' kayıp sorunun '+k.slice(0,3).reduce(function(n,x){return n+x.kayip;},0)+' tanesi üç dersten: '+k.slice(0,3).map(function(x){return dersAd(x.k)+' ('+x.kayip+')';}).join(', ')+'.');
+  var y=0,bs=0;l.forEach(function(e){y+=yanlisSay(e);bs+=e.blank;});
+  if(y)o.push(y+' yanlış, doğrulardan '+f2(y/4)+' net götürdü'+(bs?'; '+bs+' soru boş kaldı.':'; boş soru yok.'));
+  return '<div class="card"><h3>Değerlendirme</h3><ul class="yorum">'+o.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div>';
+}
+function bolumTablo(l,karsi){
+  var s=bolumTopla(l),k=karsi&&karsi.length?bolumTopla(karsi):null,h='<div class="card tbl"><h3>Bölümler</h3><table><thead><tr><th>Bölüm</th><th class="num">Doğru</th><th class="num">%</th>'+(k?'<th class="num">Diğerleri %</th>':'')+'</tr></thead><tbody>';
+  SECS.forEach(function(b){if(s[b])h+='<tr><td>'+esc(BOL[b])+'</td><td class="num">'+s[b][0]+' / '+s[b][1]+'</td><td class="num">'+pct(s[b][0],s[b][1])+'</td>'+(k?'<td class="num">'+(k[b]?pct(k[b][0],k[b][1]):'–')+'</td>':'')+'</tr>';});
+  return h+'</tbody></table></div>';
+}
+function denemeSatir(l){return '<div class="list">'+l.map(function(e){return '<button class="row" data-deneme="'+e.t+'"><span class="t">'+esc(denemeAd(e))+'</span><span class="n">'+f2(net(e))+' net</span>'+meter3([e.ok,yanlisSay(e),e.blank])+'<span class="s">'+fmtDate(e.t)+' · '+e.ok+' doğru, '+yanlisSay(e)+' yanlış, '+e.blank+' boş · '+Math.round(e.dur/60000)+' dk</span></button>';}).join('')+'</div>';}
+function anSeg(){return '<div class="seg" role="group" aria-label="Analiz türü">'+[['deneme','Denemeler'],['soru','Sorular']].map(function(s){return '<button data-an="'+s[0]+'" aria-pressed="'+((ui.an||'deneme')===s[0])+'">'+s[1]+'</button>';}).join('')+'</div>';}
+function raporKart(){return '<div class="card"><h3>Raporu paylaş</h3><p class="lead">Deneme ve soru analizinin metin özeti. Claude\'a yapıştırırsan çalışma planı çıkarabilir.</p><button class="btn" data-act="rapor">Raporu kopyala</button><textarea id="rpTxt" rows="5" hidden readonly aria-label="Rapor metni"></textarea><p class="lead" id="rpMsg" role="status"></p></div>';}
+function renderAnaliz(){
+  ttl.textContent='Geçmiş analizi';
+  return anSeg()+((ui.an||'deneme')==='soru'?soruAnaliz():denemeAnaliz());
+}
+function denemeAnaliz(){
+  var l=S.exams;
+  if(!l.length)return '<p class="empty">Henüz bitirilmiş deneme yok. Bitirdiğin her deneme burada ders ve konu düzeyinde çözümlenir.</p>';
+  var n=0,d=0,sure=0,en=l[0];l.forEach(function(e){n+=e.n;d+=e.ok;sure+=e.dur;if(net100([e])>net100([en]))en=e;});
+  var h='<div class="tiles">'+karo(l.length,'Deneme',n+' soru')+karo(f1(net100(l)),'Ortalama net','100 soru üzerinden · doğru %'+pct(d,n))
+    +karo(f1(net100([en])),'En iyi net',fmtDate(en.t))+karo(Math.round(sure/n/1000)+' sn','Soru başına süre','Bütün denemeler')+'</div>';
+  h+=denemeYorum(l)+netGrafik(l)+bolumTablo(l);
+  var dl=dersListe(l,ui.adAll?0:10),en2=eksikNot(l);
+  if(dl||en2)h+='<div class="group"><h3>Derslere göre kayıp</h3>'+(dl?'<p class="lead">En çok soru kaybettiğin ders üstte. Derse dokununca denemelerde yanlış yaptığın sorular yeniden sorulur.</p>'+dl:'')+en2+'</div>';
+  var y=denemeYanlis(l),hala=y.filter(function(x){var a=S.ans[x.id];return !a||a.r===0;});
+  if(hala.length)h+='<p class="lead">Aşağıda, denemelerde yanlış yapıp henüz doğru cevaplamadığın sorular konularına göre sıralanır.</p>'+geriBildirim(hala);
+  h+='<div class="group"><h3>Bütün denemeler</h3>'+denemeSatir(l)+'</div>'+raporKart();
+  return h;
+}
+function curDeneme(){return S.exams.filter(function(e){return e.t===ui.dn;})[0];}
+function renderDeneme(){
+  var e=curDeneme();if(!e){route.screen='analiz';return renderAnaliz();}
+  ttl.textContent=denemeAd(e);
+  var dg=S.exams.filter(function(x){return x!==e;}),y=yanlisSay(e);
+  var h='<div class="card"><h3>'+fmtDate(e.t)+'</h3><div class="score">'+f2(net(e))+'<small> net · '+e.ok+' / '+e.n+' doğru</small></div>'+meter3([e.ok,y,e.blank])
+    +'<p class="lead">'+y+' yanlış, '+e.blank+' boş · süre '+fmtDur(e.dur)+' · soru başına '+Math.round(e.dur/e.n/1000)+' sn'+(dg.length?' · 100 üzerinden net '+f1(net100([e]))+', diğer denemelerde '+f1(net100(dg)):'')+'. Net, 4 yanlış 1 doğruyu götürür varsayımıyla hesaplandı.</p></div>';
+  h+=bolumTablo([e],dg);
+  var dl=dersListe([e],ui.adAll?0:10),en=eksikNot([e]);
+  if(dl||en)h+='<div class="group"><h3>Derslere göre kayıp</h3>'+dl+en+'</div>';
+  var yl=denemeYanlis([e]);
+  if(yl.length)h+=geriBildirim(yl);
+  [[0,'Yanlış cevaplanan sorular'],[-1,'Boş bırakılan sorular']].forEach(function(g){
+    var q=(e.q||[]).filter(function(a){return a[1]===g[0];}),v=q.filter(function(a){return BYID[a[0]];});
+    if(!q.length)return;
+    h+='<details class="gbd"><summary><span>'+g[1]+'</span><b>'+q.length+' soru</b></summary><ul class="wrongs ic">'+v.map(function(a){var x=BYID[a[0]];
+      return '<li><span>'+qhtml(x.q)+'</span>'+(a[1]===0&&a[2]!=null&&x.o[a[2]]!=null?'<span class="sen">Senin cevabın: '+esc(x.o[a[2]])+'</span>':'')+'<span class="ans">Doğru: '+esc(x.o[x.a])+'</span><span class="src">'+esc(x.k)+' · '+esc(x.d)+'</span></li>';}).join('')+'</ul>'
+      +(q.length>v.length?'<p class="lead ic">'+(q.length-v.length)+' soru havuzdan çıkarıldığı için metni gösterilemiyor.</p>':'')+'</details>';
+  });
+  var bl=(e.q||[]).filter(function(a){return a[1]===-1&&BYID[a[0]];}).length;
+  if(yl.length)h+='<button class="btn primary block" data-act="dnYanlis">Bu denemenin yanlışlarını çöz ('+yl.length+')</button>';
+  if(bl)h+='<button class="btn block" data-act="dnBos">Boş bıraktıklarını çöz ('+bl+')</button>';
+  return h;
+}
+function birimAd(h){var m=/^(.+?)(\d+)$/.exec(h||''),t=m&&HM[m[1]],u=t&&t.u[+m[2]-1];return u?((u[0]?(/^Ek/.test(u[0])?'':'m.')+u[0].replace(/,/g,', ')+' · ':'')+u[1]):'Diğer';}
+function gunGrafik(){
+  var g=[],mx=0,d=new Date();d.setHours(12,0,0,0);
+  for(var i=13;i>=0;i--){var t=new Date(d);t.setDate(d.getDate()-i);var v=(S.log||{})[gunKey(t.getTime())]||[0,0];g.push({t:t,v:v});mx=Math.max(mx,v[0]);}
+  var tn=g.reduce(function(n,x){return n+x.v[0];},0),td=g.reduce(function(n,x){return n+x.v[1];},0),ak=g.filter(function(x){return x.v[0];}).length;
+  var h='<div class="card"><h3>Son 14 gün</h3>';
+  if(!tn)return h+'<p class="lead">Son 14 günde cevaplanan soru yok.</p></div>';
+  h+='<div class="gun" role="group" aria-label="Günlere göre cevaplanan soru">'+g.map(function(x){var y=x.v[0]-x.v[1],ad=x.t.toLocaleDateString('tr-TR',{day:'numeric',month:'long'})+': '+x.v[0]+' cevap, '+x.v[1]+' doğru, '+y+' yanlış';
+    return '<button data-gun="'+esc(ad)+'" title="'+esc(ad)+'" aria-label="'+esc(ad)+'"><span class="sut">'+(y?'<i class="r" style="height:'+(y/mx*100)+'%"></i>':'')+(x.v[1]?'<i class="g" style="height:'+(x.v[1]/mx*100)+'%"></i>':'')+'</span><small>'+x.t.getDate()+'</small></button>';}).join('')+'</div>'
+    +'<div class="lej"><span><i class="g"></i>Doğru</span><span><i class="r"></i>Yanlış</span></div>'
+    +'<p class="lead" id="gunMsg" role="status">'+ak+' günde '+tn+' cevap, %'+pct(td,tn)+' doğru. En yoğun gün '+mx+' cevap. Güne dokununca sayısı görünür.</p>';
+  if(S.log0&&g[0].t.getTime()<S.log0)h+='<p class="lead">'+new Date(S.log0).toLocaleDateString('tr-TR',{day:'numeric',month:'long'})+' öncesinde yalnız her sorunun son cevabı sayılır.</p>';
+  return h+'</div>';
+}
+function soruAnaliz(){
+  var p=ui.sp||0,cut=p?now()-p*864e5:0,l=Q.filter(function(x){var a=S.ans[x.id];return a&&(a.t||0)>=cut;});
+  var h='<div class="chips">'+[[0,'Tümü'],[30,'Son 30 gün'],[7,'Son 7 gün']].map(function(s){return '<button class="chip" data-sp="'+s[0]+'" aria-pressed="'+(p===s[0])+'">'+s[1]+'</button>';}).join('')+'</div>';
+  if(!l.length)return h+'<p class="empty">Bu dönemde cevaplanan soru yok.</p>';
+  var st=statsOf(l),top=0,yt=0,duz=[],inat=[];
+  l.forEach(function(x){var a=S.ans[x.id];top+=a.n;yt+=a.w;if(a.r&&a.w)duz.push(x);if(!a.r&&a.w>1)inat.push(x);});
+  AS={duz:duz,inat:inat};
+  h+='<div class="tiles">'+karo(st.seen,'Çözülen soru',Q.length+' soruluk havuzdan')+karo('%'+pct(st.ok,st.seen),'Güncel başarı',st.ok+' doğru, '+st.bad+' yanlış (son cevap)')
+    +'<button class="tile mark" data-act="asDuz"'+(duz.length?'':' disabled')+'><span class="big">'+duz.length+'</span><span class="lab">Düzelttiğin</span><span class="sub">Önce yanlış, son cevap doğru</span></button>'
+    +'<button class="tile bad" data-act="asInat"'+(inat.length?'':' disabled')+'><span class="big">'+inat.length+'</span><span class="lab">Yinelenen yanlış</span><span class="sub">En az iki kez yanlış, hâlâ yanlış</span></button></div>';
+  h+='<p class="lead">Bu sorulara toplam '+top+' cevap verdin; %'+pct(top-yt,top)+' doğru.</p>'+gunGrafik();
+  var m={};l.forEach(function(x){var k=x.b+'|'+x.k;(m[k]=m[k]||[]).push(x);});
+  var dl=Object.keys(m).map(function(k){return {k:k,l:m[k],s:statsOf(m[k])};}).sort(function(a,b){return (a.s.seen<5)-(b.s.seen<5)||a.s.ok/a.s.seen-b.s.ok/b.s.seen||b.s.seen-a.s.seen;});
+  h+='<div class="group"><h3>Ders ve konu başarısı</h3><p class="lead">Başarısı en düşük ders üstte; 5’ten az soru çözdüğün dersler sonda. Dersi açınca konular, konuya dokununca o konunun soruları gelir.</p>';
+  dl.forEach(function(o){
+    var u={};o.l.forEach(function(x){(u[x.h]=u[x.h]||[]).push(x);});
+    h+='<details class="gbd an"><summary><span>'+esc(dersAd(o.k))+'<small>'+o.s.ok+' doğru, '+o.s.bad+' yanlış</small></span><b>%'+pct(o.s.ok,o.s.seen)+'</b></summary>'
+      +Object.keys(u).map(function(k){return {k:k,s:statsOf(u[k])};}).sort(function(a,b){return b.s.bad-a.s.bad||b.s.seen-a.s.seen;}).map(function(r){
+        return '<button class="row" data-birim="'+r.k+'"><span class="t">'+esc(birimAd(r.k))+'</span><span class="n">%'+pct(r.s.ok,r.s.seen)+'</span>'+meter3([r.s.ok,r.s.bad,0])+'<span class="s">'+r.s.ok+' doğru, '+r.s.bad+' yanlış</span></button>';}).join('')+'</details>';
+  });
+  h+='</div>';
+  var zor=l.filter(function(x){return S.ans[x.id].w>1;}).sort(function(a,b){return S.ans[b.id].w-S.ans[a.id].w||S.ans[a.id].r-S.ans[b.id].r;}).slice(0,15);
+  if(zor.length)h+='<details class="gbd"><summary><span>En çok yanıldığın sorular</span><b>'+zor.length+' soru</b></summary><ul class="wrongs ic">'+zor.map(function(x){var a=S.ans[x.id];return '<li><span>'+qhtml(x.q)+'</span><span class="sen">'+a.n+' cevapta '+a.w+' yanlış · son cevap '+(a.r?'doğru':'yanlış')+'</span><span class="ans">Doğru: '+esc(x.o[x.a])+'</span><span class="src">'+esc(x.k)+' · '+esc(x.d)+'</span></li>';}).join('')+'</ul></details>';
+  var sil=Object.keys(S.ans).filter(function(id){return !BYID[id];}).length;
+  if(sil)h+='<p class="lead">Havuzdan sonradan çıkarılan sorulara verdiğin '+sil+' cevap bu sekmede sayılmaz.</p>';
+  return h+raporKart();
+}
+var AS={duz:[],inat:[]};
+function raporMetni(){
+  var l=S.exams,r=['SORU HAVUZU ANALİZ RAPORU · '+fmtDate(now()),''],s;
+  r.push('DENEMELER ('+l.length+')');
+  l.forEach(function(e){r.push(fmtDate(e.t)+' · '+denemeAd(e)+' · '+e.ok+'D '+yanlisSay(e)+'Y '+e.blank+'B · net '+f2(net(e))+' · '+Math.round(e.dur/60000)+' dk · '+SECS.filter(function(b){return e.sec&&e.sec[b];}).map(function(b){return SEC_SHORT[b]+' '+e.sec[b][0]+'/'+e.sec[b][1];}).join(', '));});
+  if(l.length){r.push('','Denemelerde ders kaybı (doğru/yanlış/boş):');kayipSirala(dersBirlestir(l)).forEach(function(o){r.push('- '+dersAd(o.k)+': '+o.a.join('/'));});
+    var z=0;l.forEach(function(e){var x=eksikSay(e);z+=x.d+x.y+x.b;});if(z)r.push('(Dersi bilinmeyen '+z+' soru dahil değil.)');}
+  s=statsOf(Q);r.push('','TÜM SORULAR (son cevaba göre): '+s.seen+' çözüldü, '+s.ok+' doğru, '+s.bad+' yanlış');
+  SECS.forEach(function(b){KONU[b].forEach(function(k){var t=statsOf(Q.filter(function(x){return x.b===b&&x.k===k;}));if(t.seen)r.push('- '+k+': '+t.ok+'/'+t.seen+' (%'+pct(t.ok,t.seen)+')');});});
+  var g={};wrongList().forEach(function(x){var a=x.k+' › '+birimAd(x.h);g[a]=(g[a]||0)+1;});
+  var gl=Object.keys(g).sort(function(a,b){return g[b]-g[a];}).slice(0,25);
+  if(gl.length){r.push('','EN ÇOK YANLIŞ OLAN KONULAR:');gl.forEach(function(a){r.push('- '+a+': '+g[a]);});}
+  return r.join('\n');
+}
+function raporKopyala(){
+  var t=raporMetni(),m=document.getElementById('rpMsg'),ta=document.getElementById('rpTxt');
+  function man(){ta.hidden=false;ta.value=t;ta.focus();ta.select();var ok=false;try{ok=document.execCommand('copy');}catch(e){}m.textContent=ok?'Rapor panoya kopyalandı.':'Kutudaki metni elle kopyala.';}
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(function(){m.textContent='Rapor panoya kopyalandı.';},man);else man();
 }
 
 /* --- Tekrar --- */
@@ -515,6 +724,7 @@ function renderStats(){
   ttl.textContent="İlerleme";
   var all=statsOf(Q);
   var h="<div class=\"card\"><h3>Genel durum</h3><div class=\"score\">"+all.seen+"<small> / "+all.n+" soru çözüldü</small></div><p class=\"lead\">Son cevaplara göre "+all.ok+" doğru, "+all.bad+" yanlış"+(all.seen?" · başarı %"+pct(all.ok,all.seen):"")+"</p>"+meter(all)+"</div>";
+  h+='<div class="iki"><button class="btn primary" data-act="anDeneme">Deneme analizi</button><button class="btn primary" data-act="anSoru">Soru analizi</button></div>';
   h+="<div class=\"card\"><h3>Bölümler</h3><div class=\"bars\">";
   SECS.forEach(function(b){var s=statsOf(Q.filter(function(x){return x.b===b;}));h+="<div class=\"b\"><div><b>"+esc(BOL[b])+"</b><span>"+s.seen+"/"+s.n+(s.seen?" · %"+pct(s.ok,s.seen):"")+"</span></div>"+meter(s)+"</div>";});
   h+="</div></div>";
@@ -569,6 +779,12 @@ function bind(){
     startSession("study",t.ad+" · "+t.u[+m[2]-1][1].split(/[:;,]/)[0],birimSoru(id),{shuffle:true});};});
   view.querySelectorAll("[data-gb]").forEach(function(b){b.onclick=function(){var t=GB[+b.getAttribute("data-gb")];ui.result=null;
     startSession("review",t.ad+" · tekrar",t.ids.map(function(id){return BYID[id];}),{shuffle:true});};});
+  view.querySelectorAll("[data-an]").forEach(function(b){b.onclick=function(){ui.an=b.getAttribute("data-an");refresh();view.scrollTop=0;};});
+  view.querySelectorAll("[data-sp]").forEach(function(b){b.onclick=function(){ui.sp=+b.getAttribute("data-sp");refresh();};});
+  view.querySelectorAll("[data-gun]").forEach(function(b){b.onclick=function(){document.getElementById("gunMsg").textContent=b.getAttribute("data-gun")+".";};});
+  view.querySelectorAll("[data-ad]").forEach(function(b){b.onclick=function(){var o=AD[+b.getAttribute("data-ad")];ui.result=null;startSession("review",o.ad+" · deneme yanlışları",o.l,{shuffle:true});};});
+  view.querySelectorAll("[data-deneme]").forEach(function(b){var f=function(){ui.dn=+b.getAttribute("data-deneme");ui.dnFrom=route.screen==="analiz"?"analiz":"";ui.anY=view.scrollTop;route.screen="deneme";refresh();view.scrollTop=0;};b.onclick=f;
+    if(b.tagName!=="BUTTON")b.onkeydown=function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();f();}};});
   view.querySelectorAll("[data-weak]").forEach(function(b){b.onclick=function(){var p=b.getAttribute("data-weak").split("|"),bb=p[0],k=p.slice(1).join("|");
     startSession("review",k+" · tekrar",Q.filter(function(x){return x.b===bb&&x.k===k;}),{shuffle:true});};});
   view.querySelectorAll(".opt[data-oi]").forEach(function(b){b.onclick=function(){answer(+b.getAttribute("data-oi"));};});
@@ -587,6 +803,13 @@ function act(a,el){
   else if(a==="startExam"){startSession("exam",ui.examN+" soruluk deneme",drawExam(ui.examN),{shuffle:true});}
   else if(a==="startProje"){var pn=ui.pd||S.pd||1;S.pd=pn+1;ui.pd=null;save();startSession("exam","Proje denemesi "+pn,drawProje(pn),{shuffle:false});}
   else if(a==="harita"){route.screen="harita";refresh();view.scrollTop=0;}
+  else if(a==="anDeneme"||a==="anSoru"){ui.an=a==="anSoru"?"soru":"deneme";route.tab="stats";route.screen="analiz";refresh();view.scrollTop=0;}
+  else if(a==="asDuz")startSession("review","Düzelttiklerim",AS.duz,{shuffle:true});
+  else if(a==="asInat")startSession("review","Yinelenen yanlışlar",AS.inat,{shuffle:true});
+  else if(a==="dnYanlis")startSession("review","Deneme yanlışları",denemeYanlis([curDeneme()]),{shuffle:true});
+  else if(a==="dnBos")startSession("review","Boş bıraktıklarım",curDeneme().q.filter(function(q){return q[1]===-1&&BYID[q[0]];}).map(function(q){return BYID[q[0]];}),{shuffle:true});
+  else if(a==="adHepsi"){ui.adAll=true;var sy=view.scrollTop;refresh();view.scrollTop=sy;}
+  else if(a==="rapor")raporKopyala();
   else if(a==="prev")move(-1);
   else if(a==="next")move(1);
   else if(a==="finish")finish();
@@ -601,7 +824,7 @@ function act(a,el){
   else if(a==="revNew")startSession("review","Yeni sorular",shuffle(newList()).slice(0,20),{shuffle:false});
   else if(a==="reset"){ui.confirmReset=true;refresh();}
   else if(a==="resetNo"){ui.confirmReset=false;refresh();}
-  else if(a==="resetYes"){var t=now();Object.keys(S.mark).forEach(function(id){S.mark[id]=-t;});S.ans={};S.exams=[];S.resetAt=t;SES=null;saveSes();ui.confirmReset=false;
+  else if(a==="resetYes"){var t=now();Object.keys(S.mark).forEach(function(id){S.mark[id]=-t;});S.ans={};S.exams=[];S.log={};S.log0=t;S.resetAt=t;SES=null;saveSes();ui.confirmReset=false;
     if(REF){dirty=true;clearTimeout(syncTimer);pushSync();}lsSet(LS_KEY,S);refresh();}
   else if(a==="ask")askClaude();
   else if(a==="download")downloadCopy();

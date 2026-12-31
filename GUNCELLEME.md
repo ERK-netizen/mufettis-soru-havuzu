@@ -41,3 +41,8 @@ Tekrar sekmesinde ve oturum/deneme sonucunda yanlışlar ders (`k`) ve konu (mad
 - Metinleri yenileme: `python3 tools/metin_hazirla.py <pdf> <metin>` (mevzuat.gov.tr’den indirir, dipnotları ayıklar) → `python3 tools/ozet_cikar.py <metin>` → `python3 build.py`. Çalıştırınca “çözülemeyen” listesi kaldırılmış maddeyi gösterir.
 - `arsiv/silinen-2026-12-31.json`: çıkarılan 1926 soru, gerekçesiyle. Geri almak için satır `Q` dizisine kopyalanır.
 - Havuzda sorusu olmayan birimler: Genel Kültür (K1–K32), Özel Alan Z6–Z12, Rehberlik R1–R4 (yönetmelik sorularıyla karşılanıyor).
+
+## Geçmiş analizi (01.01.2027)
+- İlerleme sekmesi → "Deneme analizi" ve "Soru analizi"; Deneme sekmesinde geçmiş denemeye dokununca ayrıntısı açılır.
+- Deneme kaydı (`S.exams`, en çok 60): `{t,n,ok,blank,dur,sec,ad,q:[[id,r,p]],k:{"b|ders":[doğru,yanlış,boş]},g}`. `g:1` → bu tarihten önce çözülmüş, ayrıntısı cevap zamanlarından geri çıkarılmış (`gecmisKur`). Günlük kayıt: `S.log`, başlangıcı `S.log0`.
+- `src/eski.js`: havuzdan çıkarılan soruların kimlik → ders eşlemesi. **Havuzdan soru silince** commit'ten sonra `node tools/eski_kimlik.js` çalıştır, ardından `python3 build.py`.
