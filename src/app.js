@@ -8,7 +8,7 @@ var LS_KEY="mufyrd_app_v3", LS_SES="mufyrd_ses_v3", LS_OLD="mufyrd_havuz_v2";
 /* --- kararlı soru kimlikleri --- */
 function hid(s){var h=5381;for(var i=0;i<s.length;i++){h=((h<<5)+h+s.charCodeAt(i))|0;}return (h>>>0).toString(36);}
 var BYID={};
-Q.forEach(function(x,i){var id="k"+hid(x.q+"|"+x.o[x.a]);while(BYID[id])id+="x";x.id=id;x.n=i;BYID[id]=x;});
+Q.forEach(function(x,i){var id=x.i||"k"+hid(x.q+"|"+x.o[x.a]);while(BYID[id])id+="x";x.id=id;x.n=i;BYID[id]=x;});
 var KONU={};SECS.forEach(function(b){KONU[b]=[];});
 Q.forEach(function(x){if(KONU[x.b].indexOf(x.k)<0)KONU[x.b].push(x.k);});
 
@@ -214,6 +214,52 @@ function geriBildirim(list){
   return h+"</div>";
 }
 
+/* --- Konu haritası: dört projenin soru birimleri (HARITA, src/harita.js; sorunun birimi h alanında) --- */
+var HB={},HM={};
+Q.forEach(function(x){if(x.h)(HB[x.h]=HB[x.h]||[]).push(x);});
+HARITA.b.forEach(function(t){t.id=t.p+t.c;HM[t.id]=t;});
+/* Proje 4'ün rehberlik/özel eğitim birimleri havuzda yönetmelik sorularıyla karşılanır */
+var HALT={"4R1":["2R5.1","2R5.2"],"4R2":["2R5.4"],"4R3":["2R5.3"],"4R4":["2X3"]};
+function birimSoru(id){var l=HB[id]||[];(HALT[id]||[]).forEach(function(a){l=l.concat(HB[a]||[]);});return l;}
+/* Proje talimatının “deneme k” kuralı: her başlıkta k, k+4, k+8 … numaralı birimlerden birer soru */
+function drawProje(k){
+  var out=[],used={},eksik={};
+  function pick(l){
+    l=l.filter(function(x){return !used[x.id];});if(!l.length)return null;
+    var y=l.filter(function(x){return !S.ans[x.id];}),w=l.filter(function(x){var a=S.ans[x.id];return a&&a.r===0;});
+    var x=shuffle(y.length?y:(w.length?w:l))[0];used[x.id]=1;return x;
+  }
+  HARITA.b.forEach(function(t){
+    var N=t.u.length;
+    for(var j=0;j<t.n;j++){
+      var i=t.n*4===N?(k-1)%4+4*j:(k-1+4*j)%N,x=null;
+      for(var s=0;s<N&&!x;s++)x=pick(birimSoru(t.id+((i+s)%N+1)));
+      if(x)out.push(x);else eksik[t.p]=(eksik[t.p]||0)+1;
+    }
+  });
+  Object.keys(eksik).forEach(function(p){
+    var l=[];HARITA.b.forEach(function(t){if(t.p===+p&&t.n)t.u.forEach(function(_,i){l=l.concat(HB[t.id+(i+1)]||[]);});});
+    for(var j=0;j<eksik[p];j++){var x=pick(l);if(x)out.push(x);}
+  });
+  return out;
+}
+function renderHarita(){
+  ttl.textContent="Konu haritası";
+  var p=ui.prj||1,h="<div class=\"seg\" role=\"group\" aria-label=\"Proje\">"+[1,2,3,4].map(function(n){return "<button data-prj=\""+n+"\" aria-pressed=\""+(p===n)+"\">Proje "+n+"</button>";}).join("")+"</div>";
+  h+="<p class=\"lead\"><b>"+esc(HARITA.g[p])+"</b> projesindeki soru birimleri. Birime dokununca yalnız o birimin soruları gelir. ✗ işaretli noktalar müfettiş sınavlarında çıkmıştır.</p>";
+  HARITA.b.filter(function(t){return t.p===p;}).forEach(function(t){
+    var all=[];t.u.forEach(function(_,i){all=all.concat(birimSoru(t.id+(i+1)));});
+    h+="<details class=\"gbd\"><summary><span>"+esc(t.ad)+"</span><b>"+all.length+" soru</b></summary>";
+    t.u.forEach(function(u,i){
+      var id=t.id+(i+1),l=birimSoru(id),st=statsOf(l);
+      h+="<button class=\"row\" data-birim=\""+id+"\""+(l.length?"":" disabled style=\"opacity:.5\"")+"><span class=\"t\">"+(u[0]?"<b>"+(/^Ek/.test(u[0])?"":"m.")+esc(u[0].replace(/,/g,", "))+"</b> · ":"")+esc(u[1])+"</span><span class=\"n\">"+l.length+"</span>"
+        +(l.length?meter(st):"")+"<span class=\"s\">"+(l.length?st.seen+"/"+st.n+" çözüldü":"Havuzda henüz soru yok")+(u[2]?" · ✗ "+esc(u[2]):"")+"</span></button>";
+    });
+    h+="</details>";
+  });
+  return h;
+}
+
 /* --- yönlendirme --- */
 var view=document.getElementById("view"), ttl=document.getElementById("ttl"), backBtn=document.getElementById("back");
 var route={tab:"study",screen:"home"};
@@ -234,6 +280,7 @@ function refresh(){
   if(route.screen==="play")h=renderPlay();
   else if(route.screen==="result")h=renderResult();
   else if(route.screen==="ozet")h=renderOzet();
+  else if(route.screen==="harita")h=renderHarita();
   else if(route.tab==="study")h=renderStudy();
   else if(route.tab==="exam")h=renderExam();
   else if(route.tab==="review")h=renderReview();
@@ -275,6 +322,7 @@ function renderStudy(){
   var fl=[["all","Tümü"],["new","Çözmediklerim"],["wrong","Yanlışlarım"],["mark","İşaretliler"]];
   h+="<div class=\"chips\">"+fl.map(function(f){return "<button class=\"chip\" data-filter=\""+f[0]+"\" aria-pressed=\""+(ui.filter===f[0])+"\">"+f[1]+"</button>";}).join("")
     +"<button class=\"chip\" data-order aria-pressed=\""+(ui.order==="rand")+"\">Karışık sıra</button></div>";
+  h+="<button class=\"btn block\" data-act=\"harita\">Konu haritası (4 proje)</button>";
   var pool=studyPool();
   h+="<button class=\"btn primary block\" data-act=\"startAll\""+(pool.length?"":" disabled")+">"+(pool.length?pool.length+" soruyla başla":"Bu seçimde soru yok")+"</button>";
   var secList=ui.sec==="all"?SECS:[ui.sec];
@@ -416,6 +464,7 @@ function drawExam(n){
   while(out.length<n&&rest.length)out.push(rest.pop());
   return out;
 }
+function dEk(n){var s=n%10;return s===0?(n%100===10||n%100===30?"u":n%100===40||n%100===60||n%100===90?"ı":n%100===20||n%100===50?"yi":"i"):{1:"i",2:"yi",3:"ü",4:"ü",5:"i",6:"yı",7:"yi",8:"i",9:"u"}[s];}
 function renderExam(){
   ttl.textContent="Deneme sınavı";
   var h="";
@@ -423,7 +472,11 @@ function renderExam(){
     var answered=Object.keys(SES.picks).length;
     h+="<button class=\"resume\" data-act=\"resume\"><small>Devam eden deneme</small><b>"+esc(SES.title)+"</b><span>"+answered+" / "+SES.ids.length+" işaretlendi · başlangıç "+fmtDate(SES.start)+"</span></button>";
   }
-  h+="<div class=\"card\"><h2>Yeni deneme</h2><p class=\"lead\">Sorular dört bölümden eşit sayıda (%25) rastgele seçilir. Cevaplar sonda gösterilir; boş bırakılan sorular yanlış sayılmaz.</p>"
+  var pk=S.pd||1;
+  h+="<div class=\"card\"><h2>Proje denemesi</h2><p class=\"lead\">100 soru; dağılım dört projedeki sınav paylarıyla aynıdır. Deneme 1–4 haritadaki birimleri sırayla dolaşır, sonraki denemeler turu yeni sorularla yineler. Havuzda Genel Kültür sorusu olmadığından o 8 soruluk pay Diğer Konular'dan tamamlanır.</p>"
+    +"<div class=\"seg\" role=\"group\" aria-label=\"Deneme numarası\">"+[0,1,2,3].map(function(d){var n=pk+d;return "<button data-pd=\""+n+"\" aria-pressed=\""+((ui.pd||pk)===n)+"\">"+n+"</button>";}).join("")+"</div>"
+    +"<button class=\"btn primary block\" data-act=\"startProje\">Deneme "+(ui.pd||pk)+"’"+dEk(ui.pd||pk)+" başlat</button></div>";
+  h+="<div class=\"card\"><h2>Rastgele deneme</h2><p class=\"lead\">Sorular dört bölümden eşit sayıda (%25) rastgele seçilir. Cevaplar sonda gösterilir; boş bırakılan sorular yanlış sayılmaz.</p>"
     +"<div class=\"seg\" role=\"group\" aria-label=\"Soru sayısı\">"+[20,40,80,100].map(function(n){return "<button data-examn=\""+n+"\" aria-pressed=\""+(ui.examN===n)+"\">"+n+" soru</button>";}).join("")+"</div>"
     +"<button class=\"btn primary block\" data-act=\"startExam\">Denemeyi başlat</button></div>";
   if(S.exams.length){
@@ -510,6 +563,10 @@ function bind(){
   view.querySelectorAll("[data-examn]").forEach(function(b){b.onclick=function(){ui.examN=+b.getAttribute("data-examn");refresh();};});
   view.querySelectorAll("[data-konu]").forEach(function(b){b.onclick=function(){var p=b.getAttribute("data-konu").split("|"),bb=p[0],k=p.slice(1).join("|");
     startSession("study",k,studyPool().filter(function(x){return x.b===bb&&x.k===k;}),{shuffle:ui.order==="rand"});};});
+  view.querySelectorAll("[data-prj]").forEach(function(b){b.onclick=function(){ui.prj=+b.getAttribute("data-prj");refresh();view.scrollTop=0;};});
+  view.querySelectorAll("[data-pd]").forEach(function(b){b.onclick=function(){ui.pd=+b.getAttribute("data-pd");refresh();};});
+  view.querySelectorAll("[data-birim]").forEach(function(b){b.onclick=function(){var id=b.getAttribute("data-birim"),m=/^(.+?)(\d+)$/.exec(id),t=HM[m[1]];
+    startSession("study",t.ad+" · "+t.u[+m[2]-1][1].split(/[:;,]/)[0],birimSoru(id),{shuffle:true});};});
   view.querySelectorAll("[data-gb]").forEach(function(b){b.onclick=function(){var t=GB[+b.getAttribute("data-gb")];ui.result=null;
     startSession("review",t.ad+" · tekrar",t.ids.map(function(id){return BYID[id];}),{shuffle:true});};});
   view.querySelectorAll("[data-weak]").forEach(function(b){b.onclick=function(){var p=b.getAttribute("data-weak").split("|"),bb=p[0],k=p.slice(1).join("|");
@@ -528,6 +585,8 @@ function act(a,el){
   if(a==="resume"){route.screen="play";askState={};refresh();view.scrollTop=0;}
   else if(a==="startAll"){var t=ui.sec==="all"?"Tüm bölümler":BOL[ui.sec];startSession("study",t,studyPool(),{shuffle:ui.order==="rand"});}
   else if(a==="startExam"){startSession("exam",ui.examN+" soruluk deneme",drawExam(ui.examN),{shuffle:true});}
+  else if(a==="startProje"){var pn=ui.pd||S.pd||1;S.pd=pn+1;ui.pd=null;save();startSession("exam","Proje denemesi "+pn,drawProje(pn),{shuffle:false});}
+  else if(a==="harita"){route.screen="harita";refresh();view.scrollTop=0;}
   else if(a==="prev")move(-1);
   else if(a==="next")move(1);
   else if(a==="finish")finish();

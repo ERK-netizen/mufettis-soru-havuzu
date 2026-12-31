@@ -33,3 +33,11 @@ Tekrar sekmesinde ve oturum/deneme sonucunda yanlışlar ders (`k`) ve konu (mad
 - 5 seçenek; doğru seçenek diğerlerinden belirgin uzun olmasın; çeldiriciler "yalnızca/hiçbir" gibi sözcüklerden belli olmasın; "Hepsi/Hiçbiri" seçeneği yok.
 - Mevzuat sorusunun kökü kaynak adıyla başlasın; künye (kabul/yayım tarihi, Resmî Gazete sayısı, kısım başlığı) sorulmasın; mülga/iptal hükümden soru yazılmasın.
 - Güncel kurum adları; aynı bilgi ikinci kez sorulmasın.
+
+## Dört projeyle bütünleştirme (31.12.2026)
+- `src/harita.js` → dört projenin konu haritası (Proje 1–4 Talimatı, 27.12.2026). Her sorunun `h` alanı birimini gösterir: proje no + başlık + birim (`1A6`, `2R1.3`, `2X4`). Yeni soruda `h` zorunludur.
+- `i` alanı: kökü sonradan düzeltilen sorunun eski kimliği; kullanıcının ilerlemesi korunur. **Silinmez**; kökü düzelten her değişiklikte eski kimlik `i` olarak yazılır.
+- Projelerden gelen sorular: `{b,k,q,o,a,e,d,s,h}` biçiminde `Q` dizisine eklenir. Kurallar: 5 seçenek; kök kaynağın adıyla başlar, madde numarası içermez; doğru seçenek en uzun çeldiricinin 1,5 katına ulaşmaz; geçici madde, künye, değişiklik tarihi, mülga hüküm sorulmaz; aynı bilgi ikinci kez sorulmaz.
+- Metinleri yenileme: `python3 tools/metin_hazirla.py <pdf> <metin>` (mevzuat.gov.tr’den indirir, dipnotları ayıklar) → `python3 tools/ozet_cikar.py <metin>` → `python3 build.py`. Çalıştırınca “çözülemeyen” listesi kaldırılmış maddeyi gösterir.
+- `arsiv/silinen-2026-12-31.json`: çıkarılan 1926 soru, gerekçesiyle. Geri almak için satır `Q` dizisine kopyalanır.
+- Havuzda sorusu olmayan birimler: Genel Kültür (K1–K32), Özel Alan Z6–Z12, Rehberlik R1–R4 (yönetmelik sorularıyla karşılanıyor).

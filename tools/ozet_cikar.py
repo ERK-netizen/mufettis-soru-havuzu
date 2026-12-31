@@ -36,6 +36,14 @@ DOC_FILES = {
  'k4734':  ('d2f8f62b', '4734 sayılı Kamu İhale Kanunu'),
  'k4735':  ('a52a4d6f', '4735 sayılı Kamu İhale Sözleşmeleri Kanunu'),
  'k5018':  ('d126de81', '5018 sayılı Kanun'),
+ 'k439':   ('p439', '439 sayılı Kanun'),
+ 'k652':   ('p652', '652 sayılı KHK'),
+ 'k5302':  ('p5302', '5302 sayılı İl Özel İdaresi Kanunu'),
+ 'k5393':  ('p5393', '5393 sayılı Belediye Kanunu'),
+ 'k5216':  ('p5216', '5216 sayılı Büyükşehir Belediyesi Kanunu'),
+ 'k6328':  ('p6328', '6328 sayılı Kamu Denetçiliği Kurumu Kanunu'),
+ 'k2575':  ('p2575', '2575 sayılı Danıştay Kanunu'),
+ 'k2576':  ('p2576', '2576 sayılı Kanun'),
  'yDMDY':  ('c795c234', 'Devlet Memurları Disiplin Yönetmeliği'),
  'yTesvik':('b0a1c656', 'Üretimi Teşvik Primi Yönetmeliği'),
  'yDSIY':  ('fe4992aa', 'Döner Sermaye İşletmeleri Yönetmeliği'),
@@ -60,12 +68,13 @@ PREFIXES = [
  (r'^DMDY', 'yDMDY'), (r'^2577|^İYUK', 'k2577'), (r'^1 s(ayılı|\.) CBK', 'kCBK'),
  (r'^1739', 'k1739'), (r'^222', 'k222'), (r'^5580', 'k5580'), (r'^573', 'k573'),
  (r'^2133', 'k2133'), (r'^3423', 'k3423'), (r'^Teşvik', 'yTesvik'), (r'^DSİY', 'yDSIY'),
- (r'^KAKAY', 'yKAKAY'), (r'^MEMY', 'yMEMY'), (r'^OÖİKY', 'yOOIK'),
- (r'^OAB Yön|^Okul-Aile Birliği Yön', 'yOAB'), (r'^OKY', 'yOKY'), (r'^RPDHY', 'yRPDHY'),
- (r'^SEY', 'ySEY'), (r'^TYEEY', 'yTYEEY'), (r'^TKY', 'yTKY'), (r'^EKYGY', 'yEKYGY'),
+ (r'^KAKAY', 'yKAKAY'), (r'^MEMY|^MEM Yön', 'yMEMY'), (r'^OÖİKY', 'yOOIK'),
+ (r'^OABY|^OAB Yön|^Okul-Aile Birliği Yön', 'yOAB'), (r'^OKY', 'yOKY'), (r'^RPDHY|^RPDH Yön', 'yRPDHY'),
+ (r'^SEY', 'ySEY'), (r'^TYEEY|^TYEE Yön', 'yTYEEY'), (r'^TKY', 'yTKY'), (r'^EKYGY', 'yEKYGY'),
  (r'^ÖDY', 'yODY'), (r'^ÖEHY', 'yOEHY'), (r'^7528', 'k7528'), (r'^2886', 'k2886'),
  (r'^3628', 'k3628'), (r'^4483', 'k4483'), (r'^4734', 'k4734'), (r'^4735', 'k4735'),
- (r'^5018', 'k5018'), (r'^TMY|^Taşınır Mal Yön', 'yTMY'),
+ (r'^5018', 'k5018'), (r'^439', 'k439'), (r'^652', 'k652'), (r'^5302', 'k5302'), (r'^5393', 'k5393'), (r'^5216', 'k5216'),
+ (r'^6328', 'k6328'), (r'^2575', 'k2575'), (r'^2576', 'k2576'), (r'^TMY|^Taşınır Mal Yön', 'yTMY'),
 ]
 
 ANNOT = re.compile(r'\((?:Değişik|Ek|İptal|Mülga|Yeniden düzenleme|Değiştirilerek|Ek fıkra|Ek cümle|Değişik cümle|Değişik fıkra|Ek bent|Değişik bent|İptal fıkra|Teselsül|Düzeltme|Yürürlükten kaldırılan|Ek paragraf|Değişik paragraf|Ek ibare|Değişik ibare|Ek bölüm|Ek başlık|Değişik başlık|İptal ibare|Ek madde|Değişik madde|Değişik alt bent|Ek alt bent|Ek:|Değişik:)[^()]*(?:\([^()]*\)[^()]*)*\)\s*', re.S)
@@ -83,8 +92,8 @@ def strip_annot(t):
     t = ANNOT.sub('', t)
     t = re.sub(r'\s*\((?:İptal|Değişik|Ek|Yeniden)[^()]*$', '', t)   # kapanmamış künye kalıntısı
     t = re.sub(r'\(…\)\s*\d*', '', t)       # iptal edilen ibare işaretleri
-    t = re.sub(r'(?<=[\.\;\:\)”"’])\d{1,3}(?=\s|$)', '', t)      # bitişik dipnot rakamı: "olabilir.107"
-    t = re.sub(r'(?<=[\.\;\:”"’])\s+\d{1,3}$', '', t)              # paragraf sonundaki dipnot rakamı
+    t = re.sub(r'(?<=[A-Za-zÇĞİÖŞÜçğıöşü][\.\;\:\)”"’])\d{1,3}(?=\s|$)', '', t)      # bitişik dipnot rakamı: "olabilir.107"
+    t = re.sub(r'(?<=[A-Za-zÇĞİÖŞÜçğıöşü][\.\;\:”"’])\s+\d{1,3}$', '', t)              # paragraf sonundaki dipnot rakamı
     return norm(t)
 
 def parse_doc(path):
@@ -319,7 +328,7 @@ def main():
             sk = doc + '#' + mad + '#' + spec
             mk = doc + '#' + mad
             if mk not in MAD:
-                full, c2 = cap(art['p'], 6500)
+                full, c2 = cap(art['p'], 24000)
                 MAD[mk] = {'t': art['t'], 'p': full}
                 if c2: MAD[mk]['c'] = 1
             if sk not in SEL:
@@ -350,6 +359,9 @@ def main():
     U = {}
     fs = glob.glob(os.path.join(TXT, 'pOgr*.txt'))
     if fs: U = unit_blocks(fs[0]); print('ünite blokları', {n: (len(v['k']), len(v['y'])) for n, v in U.items()})
+    if not U:                      # rehber metni yoksa mevcut ünite notları korunur
+        eski = open(os.path.join(B, 'src', 'ozet.js'), encoding='utf-8').read()
+        U = json.loads(eski[len('var OZET='):].rstrip().rstrip(';')).get('u', {})
     out = 'var OZET=' + json.dumps({'r': R, 's': SEL, 'm': MAD, 'u': U}, ensure_ascii=False, separators=(',', ':')) + ';\n'
     open(os.path.join(B, 'src', 'ozet.js'), 'w', encoding='utf-8').write(out)
     print('boyut', len(out))
