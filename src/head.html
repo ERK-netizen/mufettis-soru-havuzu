@@ -37,7 +37,10 @@
 *{box-sizing:border-box}
 html{height:100%;background:var(--paper)}
 body{height:100%;background:var(--bg);color:var(--ink);font-family:var(--f-ui);font-size:15px;line-height:1.5;-webkit-tap-highlight-color:transparent}
-.app{height:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
+.app{height:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
+.topbar{grid-row:1}.view{grid-row:3}.tabbar{grid-row:4}
+.yeni{grid-row:2;appearance:none;border:0;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:600;font-size:.88rem;padding:10px 16px;cursor:pointer}
+.yeni[hidden]{display:none}
 .gut{padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px))}
 .col{max-width:760px;margin:0 auto;width:100%}
 
@@ -254,6 +257,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
       <span class="sync" id="sync">Bu cihazda</span>
     </div>
   </header>
+  <button class="yeni" id="yeni" hidden>Yeni sürüm hazır · dokun, güncelle</button>
   <main class="view" id="view"><div class="col gut page"><p class="empty">Yükleniyor…</p></div></main>
   <nav class="tabbar gut" aria-label="Sekmeler">
     <div class="col">

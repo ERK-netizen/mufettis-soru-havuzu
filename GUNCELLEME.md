@@ -46,3 +46,5 @@ Tekrar sekmesinde ve oturum/deneme sonucunda yanlışlar ders (`k`) ve konu (mad
 - İlerleme sekmesi → "Deneme analizi" ve "Soru analizi"; Deneme sekmesinde geçmiş denemeye dokununca ayrıntısı açılır.
 - Deneme kaydı (`S.exams`, en çok 60): `{t,n,ok,blank,dur,sec,ad,q:[[id,r,p]],k:{"b|ders":[doğru,yanlış,boş]},g}`. `g:1` → bu tarihten önce çözülmüş, ayrıntısı cevap zamanlarından geri çıkarılmış (`gecmisKur`). Günlük kayıt: `S.log`, başlangıcı `S.log0`.
 - `src/eski.js`: havuzdan çıkarılan soruların kimlik → ders eşlemesi. **Havuzdan soru silince** commit'ten sonra `node tools/eski_kimlik.js` çalıştır, ardından `python3 build.py`.
+- Tek deneme raporu (`denemeRapor`): yanlış ve boş soruların cevaplarıyla metin dökümü. APK 1.x köprüsü `window.SHApp` (`share`, `copy`, `surum`) varsa paylaşım menüsü açılır; yoksa pano kullanılır.
+- `web/version.json` (build.py üretir): açık uygulama yeni sürümü görünce "Yeni sürüm hazır" çubuğunu gösterir.

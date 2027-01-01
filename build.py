@@ -17,4 +17,5 @@ pwa_head=('<!doctype html>\n<html lang="tr">\n<meta charset="utf-8">\n'
  '<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icon-192.png">\n<link rel="apple-touch-icon" href="icon-192.png">\n')
 sw=("<script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>\n")
 open(os.path.join(B,'web','index.html'),'w',encoding='utf-8').write(pwa_head+body+mk(True)+sw)
+open(os.path.join(B,'web','version.json'),'w',encoding='utf-8').write(json.dumps({'tarih':stamp,'soru':n})+'\n')
 print('ok',n,'soru',stamp)

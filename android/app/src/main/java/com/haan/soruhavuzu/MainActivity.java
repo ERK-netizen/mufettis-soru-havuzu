@@ -1,9 +1,13 @@
 package com.haan.soruhavuzu;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -14,6 +18,31 @@ import android.webkit.WebViewClient;
 public class MainActivity extends Activity {
   private WebView web;
   private boolean fallback = false;
+
+  /** Sayfanın kullandığı köprü: raporu Android paylaşım menüsüne veya panoya verir. Sayfa yalnız kendi adresinden yüklenir. */
+  private class Kopru {
+    @JavascriptInterface
+    public void share(final String metin) {
+      runOnUiThread(() -> {
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType("text/plain");
+        i.putExtra(Intent.EXTRA_SUBJECT, "Soru Havuzu raporu");
+        i.putExtra(Intent.EXTRA_TEXT, metin);
+        try { startActivity(Intent.createChooser(i, "Raporu gönder")); } catch (Exception ignored) { }
+      });
+    }
+
+    @JavascriptInterface
+    public void copy(final String metin) {
+      runOnUiThread(() -> {
+        ClipboardManager c = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (c != null) c.setPrimaryClip(ClipData.newPlainText("Soru Havuzu raporu", metin));
+      });
+    }
+
+    @JavascriptInterface
+    public String surum() { return BuildConfig.VERSION_NAME; }
+  }
 
   @Override
   protected void onCreate(Bundle state) {
@@ -27,6 +56,7 @@ public class MainActivity extends Activity {
     s.setAllowFileAccess(true);
     s.setTextZoom(100);
     s.setCacheMode(WebSettings.LOAD_DEFAULT);
+    web.addJavascriptInterface(new Kopru(), "SHApp");
     final String host = Uri.parse(BuildConfig.APP_URL).getHost();
     web.setWebViewClient(new WebViewClient() {
       @Override

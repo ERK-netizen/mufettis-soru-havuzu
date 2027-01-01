@@ -473,7 +473,7 @@ function renderResult(){
     h+="</ul><button class=\"btn primary block\" data-act=\"redoWrong\">Bu yanlışları tekrar çöz</button>"
       +(ng?"<button class=\"btn block\" data-act=\"ozetResult\">Yanlışların konu özeti ("+ng+")</button>":"")+"</div>";
   }
-  if(r.kind==="exam")h+="<button class=\"btn block\" data-act=\"anDeneme\">Bütün denemelerin analizi</button>";
+  if(r.kind==="exam")h+="<button class=\"btn primary block\" data-act=\"sonDeneme\">Bu denemenin ayrıntılı analizi</button><button class=\"btn block\" data-act=\"anDeneme\">Bütün denemelerin analizi</button>";
   h+="<button class=\"btn block\" data-act=\"home\">Tamam</button>";
   return h;
 }
@@ -513,6 +513,7 @@ function renderExam(){
     var answered=Object.keys(SES.picks).length;
     h+="<button class=\"resume\" data-act=\"resume\"><small>Devam eden deneme</small><b>"+esc(SES.title)+"</b><span>"+answered+" / "+SES.ids.length+" işaretlendi · başlangıç "+fmtDate(SES.start)+"</span></button>";
   }
+  if(S.exams.length){var sd=S.exams[0];h+="<button class=\"resume\" data-deneme=\""+sd.t+"\"><small>Son deneme</small><b>"+esc(denemeAd(sd))+" · "+f2(net(sd))+" net</b><span>"+fmtDate(sd.t)+" · ayrıntılı analizi aç</span></button>";}
   var pk=S.pd||1;
   h+="<div class=\"card\"><h2>Proje denemesi</h2><p class=\"lead\">100 soru; dağılım dört projedeki sınav paylarıyla aynıdır. Deneme 1–4 haritadaki birimleri sırayla dolaşır, sonraki denemeler turu yeni sorularla yineler. Havuzda Genel Kültür sorusu olmadığından o 8 soruluk pay Diğer Konular'dan tamamlanır.</p>"
     +"<div class=\"seg\" role=\"group\" aria-label=\"Deneme numarası\">"+[0,1,2,3].map(function(d){var n=pk+d;return "<button data-pd=\""+n+"\" aria-pressed=\""+((ui.pd||pk)===n)+"\">"+n+"</button>";}).join("")+"</div>"
@@ -582,6 +583,8 @@ function denemeYorum(l){
   var k=kayipSirala(dersBirlestir(l)).filter(function(x){return x.kayip;}),t=k.reduce(function(n,x){return n+x.kayip;},0);
   if(k.length>2)o.push('Dersi bilinen '+t+' kayıp sorunun '+k.slice(0,3).reduce(function(n,x){return n+x.kayip;},0)+' tanesi üç dersten: '+k.slice(0,3).map(function(x){return dersAd(x.k)+' ('+x.kayip+')';}).join(', ')+'.');
   var y=0,bs=0;l.forEach(function(e){y+=yanlisSay(e);bs+=e.blank;});
+  var tt=turTopla(l),tz=Object.keys(tt).filter(function(x){return tt[x][0]+tt[x][1]+tt[x][2]>=5;}).sort(function(p,q){var a=tt[p],b=tt[q];return a[0]/(a[0]+a[1]+a[2])-b[0]/(b[0]+b[1]+b[2]);});
+  if(tz.length>1){var ta=tt[tz[0]];o.push('En zayıf soru türü: '+TUR[tz[0]]+' ('+(ta[0]+ta[1]+ta[2])+' soruda '+ta[0]+' doğru).');}
   if(y)o.push(y+' yanlış, doğrulardan '+f2(y/4)+' net götürdü'+(bs?'; '+bs+' soru boş kaldı.':'; boş soru yok.'));
   return '<div class="card"><h3>Değerlendirme</h3><ul class="yorum">'+o.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div>';
 }
@@ -592,7 +595,7 @@ function bolumTablo(l,karsi){
 }
 function denemeSatir(l){return '<div class="list">'+l.map(function(e){return '<button class="row" data-deneme="'+e.t+'"><span class="t">'+esc(denemeAd(e))+'</span><span class="n">'+f2(net(e))+' net</span>'+meter3([e.ok,yanlisSay(e),e.blank])+'<span class="s">'+fmtDate(e.t)+' · '+e.ok+' doğru, '+yanlisSay(e)+' yanlış, '+e.blank+' boş · '+Math.round(e.dur/60000)+' dk</span></button>';}).join('')+'</div>';}
 function anSeg(){return '<div class="seg" role="group" aria-label="Analiz türü">'+[['deneme','Denemeler'],['soru','Sorular']].map(function(s){return '<button data-an="'+s[0]+'" aria-pressed="'+((ui.an||'deneme')===s[0])+'">'+s[1]+'</button>';}).join('')+'</div>';}
-function raporKart(){return '<div class="card"><h3>Raporu paylaş</h3><p class="lead">Deneme ve soru analizinin metin özeti. Claude\'a yapıştırırsan çalışma planı çıkarabilir.</p><button class="btn" data-act="rapor">Raporu kopyala</button><textarea id="rpTxt" rows="5" hidden readonly aria-label="Rapor metni"></textarea><p class="lead" id="rpMsg" role="status"></p></div>';}
+function raporKart(){return paylasKart('rapor','Bütün denemelerin ve soruların özeti metin olarak gider; çalışma planı çıkarttırabilirsin.');}
 function renderAnaliz(){
   ttl.textContent='Geçmiş analizi';
   return anSeg()+((ui.an||'deneme')==='soru'?soruAnaliz():denemeAnaliz());
@@ -603,13 +606,59 @@ function denemeAnaliz(){
   var n=0,d=0,sure=0,en=l[0];l.forEach(function(e){n+=e.n;d+=e.ok;sure+=e.dur;if(net100([e])>net100([en]))en=e;});
   var h='<div class="tiles">'+karo(l.length,'Deneme',n+' soru')+karo(f1(net100(l)),'Ortalama net','100 soru üzerinden · doğru %'+pct(d,n))
     +karo(f1(net100([en])),'En iyi net',fmtDate(en.t))+karo(Math.round(sure/n/1000)+' sn','Soru başına süre','Bütün denemeler')+'</div>';
-  h+=denemeYorum(l)+netGrafik(l)+bolumTablo(l);
+  h+=denemeYorum(l)+netGrafik(l)+bolumTablo(l)+turTablo(l);
   var dl=dersListe(l,ui.adAll?0:10),en2=eksikNot(l);
   if(dl||en2)h+='<div class="group"><h3>Derslere göre kayıp</h3>'+(dl?'<p class="lead">En çok soru kaybettiğin ders üstte. Derse dokununca denemelerde yanlış yaptığın sorular yeniden sorulur.</p>'+dl:'')+en2+'</div>';
   var y=denemeYanlis(l),hala=y.filter(function(x){var a=S.ans[x.id];return !a||a.r===0;});
   if(hala.length)h+='<p class="lead">Aşağıda, denemelerde yanlış yapıp henüz doğru cevaplamadığın sorular konularına göre sıralanır.</p>'+geriBildirim(hala);
   h+='<div class="group"><h3>Bütün denemeler</h3>'+denemeSatir(l)+'</div>'+raporKart();
   return h;
+}
+/* Soru türü: kök ve seçenek biçiminden; her soru tek türe girer */
+var TUR={sayi:'Süre, sayı ve oran',olumsuz:'Olumsuz kök (değildir, yanlıştır)',vaka:'Vaka ve öncüllü (I, II, III)',duz:'Doğrudan bilgi'};
+var RE_OL=/(değildir|yanlıştır|yoktur|söylenemez|almaz|bulunmaz|olamaz|sayılmaz|beklenmez|girmez|edilemez|verilemez|yapılamaz|gerekmez|uygulanmaz|olmayan[ıi]?|almayan|bulunmayan|sayılmayan|girmeyen|yanlış olan[ıi]?|değil)(?=[\s?.]|$)/,
+  RE_SA=/\d|(^|\s)(iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on|yirmi|otuz|kırk|elli|altmış|yetmiş|seksen|doksan|yüz|yarısı|üçte|dörtte)(?=\s|$|[,'’])/i;
+function soruTur(x){
+  var s=x.q.replace(/<br>/g,' ');
+  if(x.o.filter(function(o){return o.length<60&&RE_SA.test(o);}).length>=4)return 'sayi';
+  if(RE_OL.test(s.slice(-90)))return 'olumsuz';
+  return s.length>230?'vaka':'duz';
+}
+function turTopla(l){var o={};l.forEach(function(e){(e.q||[]).forEach(function(a){var x=BYID[a[0]];if(!x)return;var t=soruTur(x),c=o[t]=o[t]||[0,0,0];c[a[1]===1?0:(a[1]===0?1:2)]++;});});return o;}
+function turTablo(l){
+  var o=turTopla(l),k=Object.keys(TUR).filter(function(t){return o[t];});if(!k.length)return '';
+  return '<div class="card tbl"><h3>Soru türleri</h3><table><thead><tr><th>Tür</th><th class="num">Doğru</th><th class="num">Yanlış</th><th class="num">Boş</th><th class="num">%</th></tr></thead><tbody>'+k.map(function(t){var c=o[t];return '<tr><td>'+TUR[t]+'</td><td class="num">'+c[0]+'</td><td class="num">'+c[1]+'</td><td class="num">'+c[2]+'</td><td class="num">'+pct(c[0],c[0]+c[1]+c[2])+'</td></tr>';}).join('')+'</tbody></table></div>';
+}
+/* Tek denemenin Claude'a verilecek ayrıntılı dökümü */
+function denemeRapor(e){
+  var r=['DENEME RAPORU · '+denemeAd(e)+' · '+fmtDate(e.t),''],dg=S.exams.filter(function(x){return x!==e;});
+  r.push(e.ok+' doğru, '+yanlisSay(e)+' yanlış, '+e.blank+' boş / '+e.n+' soru · net '+f2(net(e))+' · süre '+fmtDur(e.dur));
+  if(dg.length)r.push('100 üzerinden net '+f1(net100([e]))+'; diğer '+dg.length+' denemede '+f1(net100(dg)));
+  r.push('','BÖLÜMLER');SECS.forEach(function(b){var s=e.sec&&e.sec[b];if(s)r.push('- '+BOL[b]+': '+s[0]+'/'+s[1]);});
+  r.push('','DERSLER (doğru/yanlış/boş)');kayipSirala(e.k||{}).forEach(function(o){r.push('- '+dersAd(o.k)+': '+o.a.join('/'));});
+  var z=eksikSay(e);if(z.d+z.y+z.b)r.push('(Dersi bilinmeyen: '+z.d+' doğru, '+z.y+' yanlış, '+z.b+' boş.)');
+  var t=turTopla([e]);r.push('','SORU TÜRLERİ (doğru/yanlış/boş)');Object.keys(TUR).forEach(function(k){if(t[k])r.push('- '+TUR[k]+': '+t[k].join('/'));});
+  [[0,'YANLIŞLAR'],[-1,'BOŞLAR']].forEach(function(g){
+    var q=(e.q||[]).filter(function(a){return a[1]===g[0]&&BYID[a[0]];});if(!q.length)return;
+    r.push('',g[1]+' ('+q.length+')');
+    q.forEach(function(a,i){var x=BYID[a[0]],s=x.q.replace(/<br>/g,' ');
+      r.push((i+1)+'. ['+x.k+' › '+birimAd(x.h)+'] '+(s.length>420?s.slice(0,420)+'…':s));
+      if(a[1]===0&&a[2]!=null&&x.o[a[2]]!=null)r.push('   Cevabım: '+x.o[a[2]]);
+      r.push('   Doğru: '+x.o[x.a]+' · '+x.d);});
+  });
+  return r.join('\n');
+}
+/* Android kabuğu (SHApp) varsa paylaşım menüsü; yoksa pano */
+function paylasKart(act,ac){var n=!!(window.SHApp&&window.SHApp.share);return '<div class="card"><h3>Claude’a gönder</h3><p class="lead">'+ac+'</p>'+(n?'<button class="btn primary" data-act="'+act+'" data-yol="p">Claude’a gönder</button>':'')+'<button class="btn" data-act="'+act+'">Raporu kopyala</button><textarea id="rpTxt" rows="5" hidden readonly aria-label="Rapor metni"></textarea><p class="lead" id="rpMsg" role="status"></p></div>';}
+function metinVer(t,el){
+  var m=document.getElementById('rpMsg'),ta=document.getElementById('rpTxt'),A=window.SHApp;
+  function ok(){m.textContent='Rapor panoya kopyalandı. Claude sohbetine yapıştır.';}
+  function man(){ta.hidden=false;ta.value=t;ta.focus();ta.select();var k=false;try{k=document.execCommand('copy');}catch(e){}if(k)ok();else m.textContent='Kutudaki metni elle kopyala.';}
+  try{
+    if(A&&el&&el.getAttribute('data-yol')==='p'){A.share(t);m.textContent='Açılan menüden Claude’u seç.';return;}
+    if(A&&A.copy){A.copy(t);ok();return;}
+  }catch(e){}
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,man);else man();
 }
 function curDeneme(){return S.exams.filter(function(e){return e.t===ui.dn;})[0];}
 function renderDeneme(){
@@ -618,7 +667,8 @@ function renderDeneme(){
   var dg=S.exams.filter(function(x){return x!==e;}),y=yanlisSay(e);
   var h='<div class="card"><h3>'+fmtDate(e.t)+'</h3><div class="score">'+f2(net(e))+'<small> net · '+e.ok+' / '+e.n+' doğru</small></div>'+meter3([e.ok,y,e.blank])
     +'<p class="lead">'+y+' yanlış, '+e.blank+' boş · süre '+fmtDur(e.dur)+' · soru başına '+Math.round(e.dur/e.n/1000)+' sn'+(dg.length?' · 100 üzerinden net '+f1(net100([e]))+', diğer denemelerde '+f1(net100(dg)):'')+'. Net, 4 yanlış 1 doğruyu götürür varsayımıyla hesaplandı.</p></div>';
-  h+=bolumTablo([e],dg);
+  h+=paylasKart('dnRapor','Bu denemenin sonucu, yanlış ve boş soruların cevaplarıyla birlikte metin olarak gider; yanlışlarını tek tek çözümletebilirsin.');
+  h+=denemeYorum([e])+bolumTablo([e],dg)+turTablo([e]);
   var dl=dersListe([e],ui.adAll?0:10),en=eksikNot([e]);
   if(dl||en)h+='<div class="group"><h3>Derslere göre kayıp</h3>'+dl+en+'</div>';
   var yl=denemeYanlis([e]);
@@ -690,12 +740,6 @@ function raporMetni(){
   if(gl.length){r.push('','EN ÇOK YANLIŞ OLAN KONULAR:');gl.forEach(function(a){r.push('- '+a+': '+g[a]);});}
   return r.join('\n');
 }
-function raporKopyala(){
-  var t=raporMetni(),m=document.getElementById('rpMsg'),ta=document.getElementById('rpTxt');
-  function man(){ta.hidden=false;ta.value=t;ta.focus();ta.select();var ok=false;try{ok=document.execCommand('copy');}catch(e){}m.textContent=ok?'Rapor panoya kopyalandı.':'Kutudaki metni elle kopyala.';}
-  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(function(){m.textContent='Rapor panoya kopyalandı.';},man);else man();
-}
-
 /* --- Tekrar --- */
 function weakKonu(){
   var out=[];SECS.forEach(function(b){KONU[b].forEach(function(k){var l=Q.filter(function(x){return x.b===b&&x.k===k;}),s=statsOf(l);if(s.seen>=3)out.push({b:b,k:k,st:s,acc:s.ok/s.seen});});});
@@ -745,7 +789,7 @@ function renderInfo(){
   ttl.textContent="Bilgi";
   var BI=window.BUILD_INFO||{};
   if(BI.web){
-    var h="<div class=\"card prose\"><h2>Uygulama</h2><p>Son içerik güncellemesi: <b>"+esc(BI.tarih||"")+"</b> · "+(BI.soru||Q.length)+" soru.</p><p>Uygulama her açılışta internet varsa yeni soruları kendiliğinden alır; internet yoksa son indirilen sürümle çalışır.</p></div>";
+    var h="<div class=\"card prose\"><h2>Uygulama</h2><p>Son içerik güncellemesi: <b>"+esc(BI.tarih||"")+"</b> · "+(BI.soru||Q.length)+" soru."+(window.SHApp&&window.SHApp.surum?" APK sürümü "+esc(window.SHApp.surum())+".":"")+"</p><p>Uygulama her açılışta internet varsa yeni soruları kendiliğinden alır; internet yoksa son indirilen sürümle çalışır.</p></div>";
     h+="<div class=\"card prose\"><h2>İlerleme yedeği</h2><p>Cevapların, işaretlerin ve deneme geçmişin yalnızca bu telefonda tutulur. Uygulamayı silmeden önce yedeği kopyalayıp bir yere (ör. kendine mesaj) yapıştır; geri yüklemek için aşağıdaki kutuya yapıştırıp yükle.</p>"
       +"<button class=\"btn\" data-act=\"bkCopy\">Yedeği kopyala</button><textarea id=\"bkTxt\" rows=\"3\" style=\"width:100%;margin-top:10px;font:12px/1.4 monospace\" placeholder=\"Yedek metnini buraya yapıştır\"></textarea><button class=\"btn\" data-act=\"bkLoad\" style=\"margin-top:8px\">Yedeği yükle</button><p class=\"lead\" id=\"bkMsg\"></p></div>";
   } else {
@@ -809,7 +853,10 @@ function act(a,el){
   else if(a==="dnYanlis")startSession("review","Deneme yanlışları",denemeYanlis([curDeneme()]),{shuffle:true});
   else if(a==="dnBos")startSession("review","Boş bıraktıklarım",curDeneme().q.filter(function(q){return q[1]===-1&&BYID[q[0]];}).map(function(q){return BYID[q[0]];}),{shuffle:true});
   else if(a==="adHepsi"){ui.adAll=true;var sy=view.scrollTop;refresh();view.scrollTop=sy;}
-  else if(a==="rapor")raporKopyala();
+  else if(a==="rapor")metinVer(raporMetni(),el);
+  else if(a==="dnRapor")metinVer(denemeRapor(curDeneme()),el);
+  else if(a==="sonDeneme"){ui.dn=ui.result.t;ui.dnFrom="";ui.adAll=false;route.screen="deneme";refresh();view.scrollTop=0;}
+
   else if(a==="prev")move(-1);
   else if(a==="next")move(1);
   else if(a==="finish")finish();
@@ -862,5 +909,15 @@ document.addEventListener("keydown",function(e){
   else if(e.key==="ArrowRight")move(1);else if(e.key==="ArrowLeft")move(-1);
 });
 refresh();
+/* --- yeni sürüm bildirimi (telefon uygulaması) --- */
+(function(){
+  var BI=window.BUILD_INFO||{};if(!BI.web||location.protocol.indexOf("http")!==0||!window.fetch)return;
+  var son=0;
+  function bak(){if(document.hidden||now()-son<60000)return;son=now();
+    fetch("version.json?t="+now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(v){
+      var b=document.getElementById("yeni");if(b&&v&&v.tarih&&v.tarih!==BI.tarih)b.hidden=false;}).catch(function(){});}
+  var b=document.getElementById("yeni");if(b)b.onclick=function(){location.reload();};
+  document.addEventListener("visibilitychange",bak);setTimeout(bak,3000);
+})();
 })();
 
